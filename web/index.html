@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>grok-yt-copy — 유튜브 제목·썸네일·카피 생성기</title>
+<style>
+  :root { --bg:#0e0f11; --panel:#17191c; --line:#2a2d32; --text:#eceef1; --muted:#9aa1ab; --accent:#f5f5f5; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family: "Pretendard", system-ui, -apple-system, "Malgun Gothic", sans-serif; background:var(--bg); color:var(--text); }
+  .wrap { max-width:1080px; margin:0 auto; padding:32px 20px 60px; display:grid; grid-template-columns: 340px 1fr; gap:24px; }
+  header { grid-column:1/-1; }
+  h1 { font-size:22px; margin:0 0 4px; letter-spacing:-0.02em; }
+  header p { margin:0; color:var(--muted); font-size:14px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px; }
+  label { display:block; font-size:12px; color:var(--muted); margin:14px 0 6px; }
+  textarea, input, select { width:100%; background:#0f1113; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:10px; font:inherit; font-size:14px; }
+  textarea { min-height:90px; resize:vertical; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chip { font-size:12px; padding:6px 10px; border:1px solid var(--line); border-radius:999px; cursor:pointer; user-select:none; color:var(--muted); }
+  .chip.on { border-color:var(--accent); color:var(--accent); }
+  button { margin-top:18px; width:100%; padding:12px; border:0; border-radius:10px; background:var(--accent); color:#111; font-weight:700; font-size:15px; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:wait; }
+  .note { font-size:12px; color:var(--muted); margin-top:10px; }
+  h2 { font-size:13px; color:var(--muted); font-weight:600; margin:22px 0 10px; text-transform:uppercase; letter-spacing:.06em; }
+  h2:first-child { margin-top:0; }
+  .item { border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:8px; cursor:pointer; position:relative; }
+  .item:hover { border-color:#4a4f57; }
+  .item .t { font-size:16px; font-weight:600; }
+  .item .m { font-size:12px; color:var(--muted); margin-top:4px; }
+  .thumbs { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .thumb { aspect-ratio:16/9; border-radius:10px; background:linear-gradient(135deg,#2b2f36,#121417); display:flex; flex-direction:column; justify-content:flex-end; padding:12px; cursor:pointer; }
+  .thumb .big { font-size:22px; font-weight:900; line-height:1.1; text-shadow:0 2px 8px #000; }
+  .thumb .small { font-size:12px; color:#ddd; margin-top:4px; }
+  .thumb .v { font-size:11px; color:var(--muted); margin-top:8px; }
+  pre { white-space:pre-wrap; font:inherit; font-size:14px; margin:0; }
+  .tags span { display:inline-block; font-size:12px; border:1px solid var(--line); border-radius:6px; padding:3px 8px; margin:0 6px 6px 0; }
+  .toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#fff; color:#111; padding:8px 14px; border-radius:8px; font-size:13px; opacity:0; transition:.2s; }
+  .toast.show { opacity:1; }
+  .error { color:#ff8a8a; }
+  @media (max-width:820px){ .wrap{grid-template-columns:1fr;} .thumbs{grid-template-columns:1fr;} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>grok-yt-copy</h1>
+    <p>주제 한 줄 → 유튜브 제목 · 썸네일 문구 · 설명란 · 태그 · 고정 댓글 (Powered by Grok)</p>
+  </header>
+
+  <section class="panel">
+    <label>영상 주제</label>
+    <textarea id="topic" placeholder="예) 노키아는 왜 스마트폰 시대에 무너졌을까"></textarea>
+
+    <label>타깃 시청자</label>
+    <select id="audience"></select>
+
+    <label>제목 스타일 (여러 개 선택)</label>
+    <div class="chips" id="styles"></div>
+
+    <label>필수 키워드 (선택)</label>
+    <input id="keywords" placeholder="쉼표로 구분">
+
+    <label>추가 메모 (선택)</label>
+    <input id="notes" placeholder="톤, 금지어, 채널 성격 등">
+
+    <label>제목 개수</label>
+    <input id="count" type="number" min="1" max="10" value="5">
+
+    <button id="go">생성하기</button>
+    <div class="note" id="keynote"></div>
+  </section>
+
+  <section class="panel" id="out">
+    <p class="note">왼쪽에 주제를 넣고 생성하기를 누르세요. 결과를 누르면 복사됩니다.</p>
+  </section>
+</div>
+<div class="toast" id="toast">복사됨</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function copy(text) {
+  navigator.clipboard?.writeText(text);
+  const t = $("toast"); t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 900);
+}
+
+async function init() {
+  const r = await fetch("/api/options").then(r => r.json());
+  for (const [k, v] of Object.entries(r.audiences)) {
+    $("audience").insertAdjacentHTML("beforeend", `<option value="${k}">${esc(v.split(" — ")[0])}</option>`);
+  }
+  for (const [k, v] of Object.entries(r.styles)) {
+    $("styles").insertAdjacentHTML("beforeend", `<span class="chip on" data-k="${k}" title="${esc(v)}">${esc(v.split(" — ")[0])}</span>`);
+  }
+  $("styles").addEventListener("click", e => e.target.classList.contains("chip") && e.target.classList.toggle("on"));
+  $("keynote").textContent = r.has_key ? "Grok API 연결됨" : "API 키 없음 — 데모 모드로 동작합니다 (.env에 XAI_API_KEY 설정)";
+}
+
+function render(r) {
+  const out = $("out");
+  let h = r._demo ? `<p class="note">데모 모드 결과입니다.</p>` : "";
+  h += `<h2>제목</h2>` + (r.titles || []).map(t =>
+    `<div class="item" data-c="${esc(t.text)}"><div class="t">${esc(t.text)}</div><div class="m">${esc(t.style)} · ${esc(t.why)}</div></div>`).join("");
+  h += `<h2>썸네일 문구</h2><div class="thumbs">` + (r.thumbnails || []).map(t =>
+    `<div class="thumb" data-c="${esc(t.main + "\n" + t.sub)}"><div class="big">${esc(t.main)}</div><div class="small">${esc(t.sub)}</div><div class="v">${esc(t.visual)}</div></div>`).join("") + `</div>`;
+  h += `<h2>설명란</h2><div class="item" data-c="${esc(r.description)}"><pre>${esc(r.description)}</pre></div>`;
+  h += `<h2>태그</h2><div class="item tags" data-c="${esc((r.tags||[]).join(", "))}">` + (r.tags || []).map(t => `<span>${esc(t)}</span>`).join("") + `</div>`;
+  h += `<h2>고정 댓글</h2><div class="item" data-c="${esc(r.pinned_comment)}"><pre>${esc(r.pinned_comment)}</pre></div>`;
+  out.innerHTML = h;
+}
+
+$("out").addEventListener("click", e => {
+  const el = e.target.closest("[data-c]"); if (el) copy(el.dataset.c);
+});
+
+$("go").addEventListener("click", async () => {
+  const topic = $("topic").value.trim();
+  if (!topic) return $("topic").focus();
+  const btn = $("go"); btn.disabled = true; btn.textContent = "Grok이 생각하는 중…";
+  try {
+    const body = {
+      topic,
+      audience: $("audience").value,
+      styles: [...document.querySelectorAll(".chip.on")].map(c => c.dataset.k),
+      keywords: $("keywords").value,
+      notes: $("notes").value,
+      count: Number($("count").value) || 5,
+    };
+    const r = await fetch("/api/generate", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body) }).then(r => r.json());
+    if (r.error) $("out").innerHTML = `<p class="error">${esc(r.error)}</p>`; else render(r);
+  } catch (e) {
+    $("out").innerHTML = `<p class="error">${esc(e.message)}</p>`;
+  } finally {
+    btn.disabled = false; btn.textContent = "생성하기";
+  }
+});
+
+init();
+</script>
+</body>
+</html>
