@@ -43,6 +43,8 @@ python app.py gen "테스트 주제" --demo    # no key needed
 
 Change the model with `XAI_MODEL` in `.env`.
 
+Default: Grok. Optional: Gemini via `LLM_PROVIDER=gemini` (set `GEMINI_API_KEY`; see `.env.example`).
+
 ## Roadmap
 
 - [ ] Thumbnail image generation with Grok Imagine

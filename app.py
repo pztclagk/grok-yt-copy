@@ -11,7 +11,7 @@ import os
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from grok_client import GrokError, load_dotenv
+from grok_client import GrokError, get_provider, load_dotenv
 from generator import AUDIENCES, STYLES, demo_result, generate
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -42,8 +42,13 @@ class Handler(BaseHTTPRequestHandler):
             with open(os.path.join(ROOT, "web", "index.html"), "rb") as f:
                 self._send(200, f.read(), "text/html; charset=utf-8")
         elif self.path == "/api/options":
+            try:
+                prov = get_provider()
+            except GrokError:
+                prov = {"label": "LLM", "model": "", "api_key": ""}
             data = {"styles": STYLES, "audiences": AUDIENCES,
-                    "has_key": bool(os.getenv("XAI_API_KEY"))}
+                    "has_key": bool(prov["api_key"]),
+                    "provider": prov["label"], "model": prov["model"]}
             self._send(200, json.dumps(data, ensure_ascii=False).encode(), "application/json")
         else:
             self._send(404, b"not found", "text/plain")
@@ -55,7 +60,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             req = json.loads(self.rfile.read(length) or b"{}")
             topic = str(req.get("topic", "")).strip()
-            if req.get("demo") or not os.getenv("XAI_API_KEY"):
+            if req.get("demo") or not get_provider()["api_key"]:
                 result = demo_result(topic or "주제")
                 result["_demo"] = True
             else:
@@ -96,8 +101,13 @@ def main() -> None:
     a = p.parse_args()
     if a.cmd == "serve":
         print(f"grok-yt-copy → http://127.0.0.1:{a.port}")
-        if not os.getenv("XAI_API_KEY"):
-            print("  (XAI_API_KEY 없음: 데모 모드로 동작)")
+        try:
+            prov = get_provider()
+        except GrokError as e:
+            sys.exit(f"오류: {e}")
+        print(f"  provider: {prov['name']} ({prov['model']})")
+        if not prov["api_key"]:
+            print(f"  ({prov['key_var']} 없음: 데모 모드로 동작)")
         ThreadingHTTPServer(("127.0.0.1", a.port), Handler).serve_forever()
     else:
         try:

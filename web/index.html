@@ -97,7 +97,7 @@ async function init() {
     $("styles").insertAdjacentHTML("beforeend", `<span class="chip on" data-k="${k}" title="${esc(v)}">${esc(v.split(" — ")[0])}</span>`);
   }
   $("styles").addEventListener("click", e => e.target.classList.contains("chip") && e.target.classList.toggle("on"));
-  $("keynote").textContent = r.has_key ? "Grok API 연결됨" : "API 키 없음 — 데모 모드로 동작합니다 (.env에 XAI_API_KEY 설정)";
+  $("keynote").textContent = r.has_key ? (r.provider + " API 연결됨 (" + r.model + ")") : "API 키 없음 — 데모 모드로 동작합니다 (.env에서 " + r.provider + " 키 설정)";
 }
 
 function render(r) {
@@ -120,7 +120,7 @@ $("out").addEventListener("click", e => {
 $("go").addEventListener("click", async () => {
   const topic = $("topic").value.trim();
   if (!topic) return $("topic").focus();
-  const btn = $("go"); btn.disabled = true; btn.textContent = "Grok이 생각하는 중…";
+  const btn = $("go"); btn.disabled = true; btn.textContent = "AI가 생각하는 중…";
   try {
     const body = {
       topic,
