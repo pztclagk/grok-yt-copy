@@ -1,5 +1,7 @@
 # grok-yt-copy
 
+![grok-yt-copy 데모 화면 (데모 모드)](docs/screenshot.png)
+
 **YouTube title, thumbnail text & description generator powered by Grok (xAI API).**
 주제 한 줄을 넣으면 Grok이 유튜브 **제목 · 썸네일 문구 · 설명란 · 태그 · 고정 댓글**을 한 번에 만들어 줍니다.
 
